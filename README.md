@@ -238,12 +238,11 @@ The native version runs without a browser. You can also compile it yourself in a
    git clone https://github.com/TTShadowTT/night-city-siege.git
    cd night-city-siege
    ```
-3. Build it (two commands, in the same folder):
+3. Build it (in the same folder):
    ```powershell
-   windres src/platform/win32/game.rc -O coff -o game_res.o
-   gcc -O2 -Isrc -Isrc/core -Isrc/platform/win32 -o "Night City Siege.exe" (Get-ChildItem src/core/*.c, src/platform/win32/*.c) game_res.o -mwindows -lgdi32 -lwinmm -lcomdlg32 -lole32 -lshell32 -lmfplat -lmfreadwrite -lmfuuid -lwindowscodecs -luuid
+   mingw32-make
    ```
-4. `Night City Siege.exe` is now in the folder. Double-click it to play,
+4. `Night-City-Siege.exe` is now in `build\windows`. Double-click it to play (or type `mingw32-make run`),
    or right-click it and choose **Send to → Desktop (create shortcut)**.
 
 Your progress and songs are saved in `%LOCALAPPDATA%\NeonEdge`. To uninstall, delete the folder you cloned
@@ -286,6 +285,7 @@ the source in about a minute:
 - **Your save** is kept in `~/.local/share/NeonEdge`, also when you update or uninstall.
 - **Uninstall:** `~/Games/NeonEdge/uninstall.sh`
 - **Update:** `git pull` in the folder, then run `sh scripts/linux_from_source.sh` again.
+- **Just build and play from the folder**, without installing: `make run` (needs `libx11-dev` and `libxext-dev`).
 
 > The browser version and the native versions keep separate saves.
 
@@ -323,6 +323,9 @@ shows its pixels, plays its sounds and passes it the input.
 |:--|:--|
 | [`src/core`](src/core) | the game itself: pure C, no OS calls, about 40 small modules |
 | [`src/platform`](src/platform) | one thin layer per system: Windows, Linux, the browser |
+| [`Makefile`](Makefile) | every build: `make` (Linux), `mingw32-make` (Windows), `make web` (the browser), `make run`, `make test`, `make clean` |
+| [`tests`](tests) | `smoke.c`: the autopilot plays the game headless, run by `make test` |
+| [`.github/workflows`](.github/workflows) | builds every version and runs the test on each push |
 | [`scripts`](scripts) | `linux_from_source.sh`, the Linux build and install |
 | [`docs`](docs) | the playable website (GitHub Pages) |
 | [`assets`](assets) | the game icon |
@@ -345,7 +348,8 @@ src/
   platform/
     win32/            the native Windows exe (Win32 + GDI + waveOut + Media Foundation)
     linux/            the native Linux game (X11 + MIT-SHM + PulseAudio), its launcher and install scripts
-    web/              the browser layer (slop_web.js), which runs the game compiled to WebAssembly
+    web/              the browser layer (slop_web.js), which runs the game compiled to WebAssembly,
+                      and the few C library headers the WebAssembly build needs (include/)
 scripts/              the Linux build and install
 assets/icons/         the game icon
 media/                the banner, screenshots and GIFs in this README
@@ -355,6 +359,16 @@ docs/                 the GitHub Pages site (the browser build, installable as a
 Each module keeps its helpers `static`; whatever other modules use is declared in its header.
 Tables whose size other modules need (`PET_COUNT`, `UI_HAND_N`, ...) are checked with `_Static_assert`
 next to the table, so adding an entry without updating the count fails the build with a clear message.
+
+`make web` (needs `clang` and `wasm-ld`; on Debian `sudo apt install clang lld`) compiles the core to WebAssembly
+and writes `build/web/index.html`, a copy of the website with the new build inside, without the test hooks.
+`docs/` is the live site and is not touched: to publish, build with `make web PRIVATE=1` (it adds the hidden parts
+from `private/`) and copy the file there.
+
+`make test` lets the autopilot play 10 minutes of game time without a window (a second 10 minutes invincible, so it
+gets deep into the campaign), then checks that a save loads back. It takes seconds. On Linux it runs under
+AddressSanitizer and UBSan, so a memory or undefined-behaviour bug stops it with a report. GitHub Actions runs it,
+and builds the Windows, Linux and browser versions, on every push and pull request.
 
 </details>
 
